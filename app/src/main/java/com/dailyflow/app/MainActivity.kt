@@ -1,10 +1,6 @@
 package com.dailyflow.app
 
 import android.os.Bundle
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -38,84 +34,39 @@ private val Muted = Color(0xFF9AAAC7)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        FirebaseApp.initializeApp(this)
-        setContent { DailyFlowApp() }
+        setContent { DailyFlowApp(this) }
     }
 }
 
 data class Task(val id: Long, val title: String, val time: String, val done: Boolean = false, val priority: String = "Normal")
 enum class Tab(val label: String) { HOME("Home"), TASKS("Tasks"), CALENDAR("Calendar"), FOCUS("Focus"), HABITS("Habits"), AI("AI") }
 
-@Composable
-fun DailyFlowApp() {
-    val auth = remember { FirebaseAuth.getInstance() }
-    var signedIn by remember { mutableStateOf(auth.currentUser != null) }
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { signedIn = it.currentUser != null }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-    if (signedIn) DailyFlowWorkspace(auth.currentUser!!.uid) else AuthScreen(auth)
+private fun loadTasks(context: android.content.Context): List<Task> {
+    val raw = context.getSharedPreferences("dailyflow", 0).getString("tasks", "[]") ?: "[]"
+    return try {
+        val array = org.json.JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            Task(o.getLong("id"), o.getString("title"), o.optString("time", "No time"), o.optBoolean("done"), o.optString("priority", "Normal"))
+        }
+    } catch (_: Exception) { emptyList() }
+}
+private fun saveTasks(context: android.content.Context, tasks: List<Task>) {
+    val array = org.json.JSONArray()
+    tasks.forEach { t -> array.put(org.json.JSONObject().put("id",t.id).put("title",t.title).put("time",t.time).put("done",t.done).put("priority",t.priority)) }
+    context.getSharedPreferences("dailyflow", 0).edit().putString("tasks", array.toString()).apply()
 }
 
 @Composable
-fun AuthScreen(auth: FirebaseAuth) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var registering by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("DAILYFLOW", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-        Spacer(Modifier.height(12.dp))
-        Text(if (registering) "Create your account" else "Welcome back", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Sign in to sync your tasks across your phones.", color = Muted)
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(password, { password = it }, label = { Text("Password (minimum 6 characters)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
-        Spacer(Modifier.height(16.dp))
-        Button(enabled = !busy && email.isNotBlank() && password.length >= 6, onClick = {
-            busy = true
-            error = null
-            val request = if (registering) auth.createUserWithEmailAndPassword(email.trim(), password)
-                else auth.signInWithEmailAndPassword(email.trim(), password)
-            request.addOnCompleteListener { result ->
-                busy = false
-                if (!result.isSuccessful) error = result.exception?.localizedMessage ?: "Sign-in failed."
-            }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (busy) "Please wait..." else if (registering) "Create account" else "Sign in")
-        }
-        TextButton(onClick = { registering = !registering; error = null }) {
-            Text(if (registering) "Already registered? Sign in" else "New here? Create account", color = Cyan)
-        }
-        Text("Use the same account on every phone to see the same cloud tasks.", color = Muted, fontSize = 11.sp)
-    }
+fun DailyFlowApp(context: android.content.Context) {
+    DailyFlowWorkspace(context)
 }
 
 @Composable
-fun DailyFlowWorkspace(userId: String) {
+fun DailyFlowWorkspace(context: android.content.Context) {
     var tab by remember { mutableStateOf(Tab.HOME) }
-    var tasks by remember { mutableStateOf(emptyList<Task>()) }
-    val taskCollection = remember(userId) {
-        FirebaseFirestore.getInstance().collection("users").document(userId).collection("tasks")
-    }
-    DisposableEffect(taskCollection) {
-        val registration: ListenerRegistration = taskCollection.addSnapshotListener { snapshot, error ->
-            if (error == null && snapshot != null) {
-                tasks = snapshot.documents.mapNotNull { doc ->
-                    val title = doc.getString("title") ?: return@mapNotNull null
-                    Task(doc.getLong("id") ?: doc.id.toLongOrNull() ?: 0L, title,
-                        doc.getString("time") ?: "No time",
-                        doc.getBoolean("done") ?: false,
-                        doc.getString("priority") ?: "Normal")
-                }.sortedBy { it.id }
-            }
-        }
-        onDispose { registration.remove() }
-    }
+    var tasks by remember { mutableStateOf(loadTasks(context)) }
+    fun update(next: List<Task>) { tasks = next; saveTasks(context, next) }
     var newTask by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     val done = tasks.count { it.done }
@@ -140,8 +91,8 @@ fun DailyFlowWorkspace(userId: String) {
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 when(tab) {
-                    Tab.HOME -> HomeScreen(tasks,progress,done,{id->tasks.firstOrNull{it.id==id}?.let { task -> taskCollection.document(id.toString()).update("done", !task.done) }},{tab=it})
-                    Tab.TASKS -> TasksScreen(tasks,{id->tasks.firstOrNull{it.id==id}?.let { task -> taskCollection.document(id.toString()).update("done", !task.done) }},{id->taskCollection.document(id.toString()).delete()})
+                    Tab.HOME -> HomeScreen(tasks,progress,done,{id->update(tasks.map{if(it.id==id)it.copy(done=!it.done) else it})},{tab=it})
+                    Tab.TASKS -> TasksScreen(tasks,{id->update(tasks.map{if(it.id==id)it.copy(done=!it.done) else it})},{id->update(tasks.filterNot{it.id==id})})
                     Tab.CALENDAR -> CalendarScreen(tasks)
                     Tab.FOCUS -> FocusScreen()
                     Tab.HABITS -> HabitsScreen()
@@ -152,11 +103,7 @@ fun DailyFlowWorkspace(userId: String) {
         if(showAdd) AlertDialog(onDismissRequest={showAdd=false},title={Text("Create a task")},
             text={OutlinedTextField(value=newTask,onValueChange={newTask=it},label={Text("Task name")},singleLine=true)},
             confirmButton={TextButton(onClick={
-                if(newTask.isNotBlank()) {
-                    val id = System.currentTimeMillis()
-                    val task = Task(id,newTask.trim(),"No time")
-                    taskCollection.document(id.toString()).set(mapOf("id" to id,"title" to task.title,"time" to task.time,"done" to false,"priority" to task.priority))
-                }
+                if(newTask.isNotBlank()) update(tasks + Task(System.currentTimeMillis(),newTask.trim(),"No time"))
                 newTask="";showAdd=false
             }){Text("Add task")}},
             dismissButton={TextButton(onClick={showAdd=false}){Text("Cancel")}},containerColor=Panel)
