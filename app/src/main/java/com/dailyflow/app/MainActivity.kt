@@ -141,7 +141,7 @@ fun DailyFlowWorkspace(userId: String) {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 when(tab) {
                     Tab.HOME -> HomeScreen(tasks,progress,done,{id->tasks.firstOrNull{it.id==id}?.let { task -> taskCollection.document(id.toString()).update("done", !task.done) }},{tab=it})
-                    Tab.TASKS -> TasksScreen(tasks,{id->tasks=tasks.map{if(it.id==id)it.copy(done=!it.done) else it}},{id->taskCollection.document(id.toString()).delete()})
+                    Tab.TASKS -> TasksScreen(tasks,{id->tasks.firstOrNull{it.id==id}?.let { task -> taskCollection.document(id.toString()).update("done", !task.done) }},{id->taskCollection.document(id.toString()).delete()})
                     Tab.CALENDAR -> CalendarScreen(tasks)
                     Tab.FOCUS -> FocusScreen()
                     Tab.HABITS -> HabitsScreen()
