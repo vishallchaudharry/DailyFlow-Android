@@ -1,6 +1,10 @@
 package com.dailyflow.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -68,7 +72,15 @@ fun DailyFlowWorkspace(context: android.content.Context) {
     var tasks by remember { mutableStateOf(loadTasks(context)) }
     fun update(next: List<Task>) { tasks = next; saveTasks(context, next) }
     var newTask by remember { mutableStateOf("") }
+    var newPriority by remember { mutableStateOf("Normal") }
+    var showPriorityMenu by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) newTask = listOf(newTask, spoken).filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
     val done = tasks.count { it.done }
     val progress = if (tasks.isEmpty()) 0f else done.toFloat() / tasks.size
     MaterialTheme(colorScheme = darkColorScheme(background=Bg, surface=Panel, primary=Blue, secondary=Cyan)) {
@@ -101,10 +113,31 @@ fun DailyFlowWorkspace(context: android.content.Context) {
             }
         }
         if(showAdd) AlertDialog(onDismissRequest={showAdd=false},title={Text("Create a task")},
-            text={OutlinedTextField(value=newTask,onValueChange={newTask=it},label={Text("Task name")},singleLine=true)},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        OutlinedTextField(value=newTask,onValueChange={newTask=it},label={Text("Task name")},singleLine=true,modifier=Modifier.weight(1f))
+                        IconButton(onClick={
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your task")
+                            }
+                            try { speechLauncher.launch(intent) } catch (_: Exception) { }
+                        }) { Icon(Icons.Default.Mic,"Voice type",tint=Cyan) }
+                    }
+                    Box {
+                        OutlinedButton(onClick={showPriorityMenu=true}) { Text("Priority: $newPriority") }
+                        DropdownMenu(expanded=showPriorityMenu,onDismissRequest={showPriorityMenu=false}) {
+                            listOf("Low","Normal","High","Urgent").forEach { p ->
+                                DropdownMenuItem(text={Text(p)},onClick={newPriority=p;showPriorityMenu=false})
+                            }
+                        }
+                    }
+                }
+            },
             confirmButton={TextButton(onClick={
-                if(newTask.isNotBlank()) update(tasks + Task(System.currentTimeMillis(),newTask.trim(),"No time"))
-                newTask="";showAdd=false
+                if(newTask.isNotBlank()) update(tasks + Task(System.currentTimeMillis(),newTask.trim(),"No time",false,newPriority))
+                newTask="";newPriority="Normal";showAdd=false
             }){Text("Add task")}},
             dismissButton={TextButton(onClick={showAdd=false}){Text("Cancel")}},containerColor=Panel)
     }
@@ -130,7 +163,8 @@ fun DailyFlowWorkspace(context: android.content.Context) {
             Text(task.title,color=if(task.done)Muted else Color.White,fontWeight=FontWeight.Medium)
             Text(task.time,color=Muted,fontSize=11.sp)
         }
-        if(task.priority=="High") Text("HIGH",color=Color(0xFFFF9D8E),fontSize=9.sp,fontWeight=FontWeight.Bold)
+        val priorityColor = when(task.priority) { "Urgent" -> Color(0xFFFF6B6B); "High" -> Color(0xFFFFB36B); "Low" -> Cyan; else -> Muted }
+        Text(task.priority.uppercase(),color=priorityColor,fontSize=9.sp,fontWeight=FontWeight.Bold)
     }
 }
 @Composable fun HomeScreen(tasks:List<Task>,progress:Float,done:Int,onToggle:(Long)->Unit,onNavigate:(Tab)->Unit) {
