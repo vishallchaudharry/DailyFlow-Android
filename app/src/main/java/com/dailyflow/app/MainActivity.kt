@@ -48,7 +48,7 @@ class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);createChannel();setContent{DailyFlow(this)}}
  private fun createChannel(){if(android.os.Build.VERSION.SDK_INT>=26){val nm=getSystemService(NotificationManager::class.java);nm.createNotificationChannel(NotificationChannel("dailyflow","DailyFlow reminders",NotificationManager.IMPORTANCE_DEFAULT))}}
 }
-class ReminderReceiver:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent?){val title=intent?.getStringExtra("title")?:"Task reminder";val nm=context.getSystemService(NotificationManager::class.java);val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(context,"dailyflow") else Notification.Builder(context);n.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("DailyFlow reminder").setContentText(title).setAutoCancel(true);nm.notify((System.currentTimeMillis()%100000).toInt(),n.build())}
+class ReminderReceiver:BroadcastReceiver(){override fun onReceive(context:Context,intent:Intent?){val title=intent?.getStringExtra("title")?:"Task reminder";val nm=context.getSystemService(NotificationManager::class.java);val n=if(android.os.Build.VERSION.SDK_INT>=26)Notification.Builder(context,"dailyflow") else Notification.Builder(context);n.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("DailyFlow reminder").setContentText(title).setAutoCancel(true);nm.notify((System.currentTimeMillis()%100000).toInt(),n.build())}}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun DailyFlow(context:Context){
