@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:padding="16dp" android:background="#141E34">
+ <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="DAILYFLOW" android:textColor="#45D9D0" android:textStyle="bold" android:textSize="12sp"/>
+ <TextView android:id="@+id/widget_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Your tasks" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:paddingTop="6dp"/>
+ <TextView android:id="@+id/widget_task_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="14sp" android:paddingTop="8dp"/>
+ <TextView android:id="@+id/widget_task_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#9AAAC7" android:textSize="12sp" android:paddingTop="4dp"/>
+</LinearLayout>
